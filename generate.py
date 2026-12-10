@@ -2547,28 +2547,50 @@ def push_notify(text):
     body = json.dumps({"title": lines[0] if lines else "Sport to unlock",
                        "text": "\n".join(lines[1:]) or "Open to unlock"}
                       ).encode("utf-8")
-    request = urllib.request.Request(
-        url, data=body, method="POST",
-        headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            note("PUSH sent, Pushcut answered %d" % response.status)
-    except urllib.error.HTTPError as err:
-        # The status alone rarely says why. Pushcut puts the reason in the
-        # body, so read it: "403 Forbidden" and "403, wrong notification
-        # name" are one round trip apart.
+
+    # Three attempts, richest first. Pushcut answered 422 to the JSON body on
+    # 10 December 2026, which is the server understanding the request and
+    # refusing its contents, so the dynamic text is the part it will not take.
+    # A bare call still fires the notification with whatever text is set up in
+    # the Pushcut app, and losing the match names is better than losing the
+    # alarm. Each attempt says what it was, so the diagnostics name the one
+    # that worked rather than leaving it to be guessed next time.
+    attempts = [
+        ("with the match names", urllib.request.Request(
+            url, data=body, method="POST",
+            headers={"Content-Type": "application/json"})),
+        ("as a plain POST, no text", urllib.request.Request(
+            url, method="POST")),
+        ("as a plain GET, no text", urllib.request.Request(
+            url, method="GET")),
+    ]
+
+    refusals = []
+    for how, request in attempts:
         try:
-            detail = err.read().decode("utf-8", "replace").strip()[:300]
-        except Exception:  # noqa: BLE001
-            detail = ""
-        note("PUSH refused with HTTP %s%s. The reminder did not go out from "
-             "this build." % (err.code, ": " + detail if detail else ""))
-    except Exception as err:  # noqa: BLE001
-        # Deliberately not a failed check: a missed push is worth reading in
-        # the morning, but raising the alarm about the alarm would fire the
-        # alarm, which cannot work when the alarm is what is broken.
-        note("PUSH could not be sent (%s: %s). The 9pm reminder did not go "
-             "out from this build." % (type(err).__name__, err))
+            with urllib.request.urlopen(request, timeout=20) as response:
+                note("PUSH sent %s, Pushcut answered %d"
+                     % (how, response.status))
+                return
+        except urllib.error.HTTPError as err:
+            # The status alone rarely says why. Pushcut puts the reason in
+            # the body, so read it: "403" and "403, wrong notification name"
+            # are one round trip apart.
+            try:
+                detail = err.read().decode("utf-8", "replace").strip()[:200]
+            except Exception:  # noqa: BLE001
+                detail = ""
+            refusals.append("%s refused with HTTP %s%s"
+                            % (how, err.code,
+                               ", " + detail if detail else ""))
+        except Exception as err:  # noqa: BLE001
+            refusals.append("%s failed (%s: %s)"
+                            % (how, type(err).__name__, err))
+
+    # Deliberately not a failed check: a missed push is worth reading in the
+    # morning, but raising the alarm about the alarm would fire the alarm,
+    # which cannot work when the alarm is what is broken.
+    note("PUSH did not go out from this build. %s." % "; ".join(refusals))
 
 
 def write_diagnostics():
