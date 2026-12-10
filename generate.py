@@ -2427,7 +2427,7 @@ def main():
 
     print("Wrote %s with %d events" % (path, count))
     write_pending()
-    write_notify()
+    push_notify(write_notify())
     write_diagnostics()
     return 0
 
@@ -2483,6 +2483,60 @@ def write_notify():
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text + "\n")
     print("Wrote %s" % path)
+    return text
+
+
+# The nightly reminder used to depend on an iOS automation firing at 9pm,
+# reading this file and deciding whether to notify. On 9 December 2026 that
+# automation did not fire. Everything else was healthy, so nothing told Sean,
+# and he found out by noticing the absence himself. An alarm that cannot
+# report its own silence is the fault this whole project keeps meeting.
+#
+# So the build now sends the notification itself, through Pushcut's webhook,
+# from the run that already has the fresh data. The phone still starts that
+# run at 20:50, which it has done without fail, but it is no longer trusted
+# to do anything with the answer.
+PUSHCUT_WINDOW = (dt.time(12, 45), dt.time(13, 15))   # UTC, 8:45-9:15pm Perth
+
+
+def push_notify(text):
+    """Send the nightly reminder straight from the build, if this is the run
+    that should send it.
+
+    Silent unless three things hold: a webhook is configured, this run falls
+    in the evening window, and there is something to say. The same "none"
+    test the shortcut used decides the last of those, so the two paths cannot
+    disagree about what counts as a quiet night.
+
+    A failure here is noted and never raised. The calendar is the product;
+    the reminder is a convenience, and a push that fails must not cost Sean
+    a build."""
+    url = (os.environ.get("PUSHCUT_URL") or "").strip()
+    if not url:
+        return
+    now = dt.datetime.now(dt.timezone.utc).time()
+    start, end = PUSHCUT_WINDOW
+    if not (start <= now <= end):
+        return
+    if "none" in (text or "").lower():
+        note("PUSH not sent, a quiet night")
+        return
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    body = json.dumps({"title": lines[0] if lines else "Sport to unlock",
+                       "text": "\n".join(lines[1:]) or "Open to unlock"}
+                      ).encode("utf-8")
+    request = urllib.request.Request(
+        url, data=body, method="POST",
+        headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            note("PUSH sent, Pushcut answered %d" % response.status)
+    except Exception as err:  # noqa: BLE001
+        # Deliberately not a failed check: a missed push is worth reading in
+        # the morning, but raising the alarm about the alarm would fire the
+        # alarm, which cannot work when the alarm is what is broken.
+        note("PUSH could not be sent (%s: %s). The 9pm reminder did not go "
+             "out from this build." % (type(err).__name__, err))
 
 
 def write_diagnostics():
