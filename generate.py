@@ -2512,8 +2512,6 @@ def push_notify(text):
     the reminder is a convenience, and a push that fails must not cost Sean
     a build."""
     url = (os.environ.get("PUSHCUT_URL") or "").strip()
-    if not url:
-        return
 
     # test_warning already means "I am proving the alarm chain by hand, now".
     # It cannot be set on a scheduled run, only by ticking the box on a manual
@@ -2524,6 +2522,20 @@ def push_notify(text):
     # testing.
     testing = os.environ.get("TEST_WARNING", "").strip().lower() in (
         "1", "true", "yes")
+
+    # Every reason for not sending is written down when the box is ticked.
+    # The first version of this returned in silence when no webhook was
+    # configured, which meant a test that sent nothing looked exactly like a
+    # test that was never run: the same invisible failure this function was
+    # written to end, reintroduced inside it.
+    def quiet(reason):
+        if testing:
+            note("PUSH not sent: %s" % reason)
+
+    if not url:
+        quiet("no PUSHCUT_URL is set on this build, so the repository "
+              "secret is missing, misnamed, or not reaching the workflow")
+        return
     now = dt.datetime.now(dt.timezone.utc).time()
     start, end = PUSHCUT_WINDOW
     if not testing and not (start <= now <= end):
@@ -2541,6 +2553,16 @@ def push_notify(text):
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             note("PUSH sent, Pushcut answered %d" % response.status)
+    except urllib.error.HTTPError as err:
+        # The status alone rarely says why. Pushcut puts the reason in the
+        # body, so read it: "403 Forbidden" and "403, wrong notification
+        # name" are one round trip apart.
+        try:
+            detail = err.read().decode("utf-8", "replace").strip()[:300]
+        except Exception:  # noqa: BLE001
+            detail = ""
+        note("PUSH refused with HTTP %s%s. The reminder did not go out from "
+             "this build." % (err.code, ": " + detail if detail else ""))
     except Exception as err:  # noqa: BLE001
         # Deliberately not a failed check: a missed push is worth reading in
         # the morning, but raising the alarm about the alarm would fire the
