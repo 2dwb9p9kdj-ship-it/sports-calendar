@@ -49,6 +49,11 @@ jobs:
         env:
           ALLOW_SHRINK: ${{ inputs.allow_shrink }}
           TEST_WARNING: ${{ inputs.test_warning }}
+          # The Pushcut webhook that sends the nightly reminder. Kept as a
+          # repository secret because this repo is public and anyone holding
+          # the URL could push notifications to Sean's phone. Absent, the
+          # build simply sends nothing.
+          PUSHCUT_URL: ${{ secrets.PUSHCUT_URL }}
 
       - name: Add the unlock page
         run: cp unlock.html docs/unlock.html
