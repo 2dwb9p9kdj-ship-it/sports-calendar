@@ -2514,9 +2514,19 @@ def push_notify(text):
     url = (os.environ.get("PUSHCUT_URL") or "").strip()
     if not url:
         return
+
+    # test_warning already means "I am proving the alarm chain by hand, now".
+    # It cannot be set on a scheduled run, only by ticking the box on a manual
+    # one, so letting it skip the evening window costs nothing and means the
+    # push is tested by the same switch that tests everything else. Without
+    # this the only way to try the notification is to wait until nine at
+    # night, and an alarm you can only test once a day is one you stop
+    # testing.
+    testing = os.environ.get("TEST_WARNING", "").strip().lower() in (
+        "1", "true", "yes")
     now = dt.datetime.now(dt.timezone.utc).time()
     start, end = PUSHCUT_WINDOW
-    if not (start <= now <= end):
+    if not testing and not (start <= now <= end):
         return
     if "none" in (text or "").lower():
         note("PUSH not sent, a quiet night")
