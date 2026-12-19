@@ -374,7 +374,13 @@ CRICKET_SCORE_LEAGUES = {
 # The most date lookups one build may make, across every sport, so a
 # misconfiguration costs a slow build rather than a few hundred requests to
 # someone else's server.
-ESPN_SCORE_LOOKUPS = 40
+# Each lookup is one date for one competition, remembered for the rest of
+# the build. A date whose teams do not match costs two more, because the
+# neighbouring days are tried for the timezone difference. The diagnostics
+# report how many were actually sent, which is the number to watch: if it
+# climbs into the hundreds every build, these results want caching rather
+# than re-fetching.
+ESPN_SCORE_LOOKUPS = 150
 
 # Stage wording per game type
 NBA_STAGES = {"1": "2026/27 Preseason", "2": "2026/27 Regular Season",

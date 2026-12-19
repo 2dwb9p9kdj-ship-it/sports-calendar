@@ -282,6 +282,7 @@ ESPN_SCOREBOARD = ("https://site.api.espn.com/apis/site/v2/sports/"
                    "%s/scoreboard?dates=%s")
 _espn_days = {}             # (path, yyyymmdd) -> {frozenset(names): {name: score}}
 _espn_budget = [None]       # filled from config on first use
+_espn_calls = []            # one entry per request actually sent
 
 
 def _cricket_tidy(value):
@@ -342,6 +343,7 @@ def espn_day(path, day):
     if _espn_budget[0] <= 0:
         return {}
     _espn_budget[0] -= 1
+    _espn_calls.append(key)
 
     found = {}
     try:
@@ -370,8 +372,6 @@ def espn_day(path, day):
         _espn_days[key] = {}
         return {}
 
-    if not found:
-        note("ESPN had no finished match for %s on %s" % (path, day))
     _espn_days[key] = found
     return found
 
@@ -379,14 +379,35 @@ def espn_day(path, day):
 def espn_scores(path, start, home, away):
     """Both scores for one match, or a pair of Nones if ESPN has not got it.
 
-    Matched on the day and on both team names, so a wrong match cannot be
-    picked up: anything that does not match exactly is simply left without a
-    score, which shows as a fixture rather than as the wrong result."""
-    sides = espn_day(path, start.strftime("%Y%m%d")).get(
-        frozenset({home.lower(), away.lower()}))
-    if not sides:
-        return None, None
-    return sides.get(home.lower()), sides.get(away.lower())
+    Matched on both team names, so a wrong match cannot be picked up:
+    anything that does not match exactly is left without a score, which
+    shows as a fixture rather than as the wrong result.
+
+    Three dates are tried, because a calendar feed stores the kick-off in
+    UTC while ESPN files a game under its own local date. A Nuggets game at
+    02:00 UTC is the previous evening in America, so asking ESPN for the UTC
+    date returns a full day of basketball without that match in it. Cricket
+    did not show this up: the Big Bash is played in Australian evenings,
+    where the two dates agree. The neighbours are only fetched when the
+    first date does not hold the match, so a feed whose dates already line
+    up costs one request as before."""
+    wanted = frozenset({home.lower(), away.lower()})
+    tried = []
+    for shift in (0, -1, 1):
+        day = (start + dt.timedelta(days=shift)).strftime("%Y%m%d")
+        if day in tried:
+            continue
+        tried.append(day)
+        sides = espn_day(path, day).get(wanted)
+        if sides:
+            return sides.get(home.lower()), sides.get(away.lower())
+
+    # The first version said nothing here, so a match ESPN simply did not
+    # name the same way looked exactly like a match with no score yet. The
+    # whole point of this run is that a miss should be readable afterwards.
+    note("ESPN has no %s match for %s against %s on %s"
+         % (path, home, away, " or ".join(tried)))
+    return None, None
 
 
 def parse_winner(row):
@@ -2545,6 +2566,9 @@ def main():
     body.extend(build_official_events())
     body.extend(build_ics_events())
     body.extend(build_manual_events())
+    if _espn_calls:
+        note("ESPN %d date lookup(s) this run, %d of the budget left"
+             % (len(_espn_calls), max(0, _espn_budget[0] or 0)))
     try:
         body.extend(build_f1_events())
     except Exception as err:  # noqa: BLE001
