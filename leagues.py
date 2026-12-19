@@ -371,9 +371,10 @@ CRICKET_SCORE_LEAGUES = {
     "bbl-2026": 8044,
 }
 
-# The most date lookups one build may make, so a misconfiguration costs a
-# slow build rather than a few hundred requests to someone else's server.
-CRICKET_SCORE_LOOKUPS = 20
+# The most date lookups one build may make, across every sport, so a
+# misconfiguration costs a slow build rather than a few hundred requests to
+# someone else's server.
+ESPN_SCORE_LOOKUPS = 40
 
 # Stage wording per game type
 NBA_STAGES = {"1": "2026/27 Preseason", "2": "2026/27 Regular Season",
@@ -508,6 +509,11 @@ ICS_SOURCES = [
      "url": "https://ics.ecal.com/ecal-sub/68e381838a5ca700082bcb5c/NBA.ics",
      "sport": "basketball_us", "gender": "M", "team": "Denver Nuggets",
      "only_tags": None, "away_first": True,
+     # This feed publishes fixtures and never a score, so the numbers come
+     # from ESPN's free, keyless scoreboard, matched on the date and both
+     # team names. The feed stays the schedule, so no UID changes and
+     # nothing already unlocked is re-hidden.
+     "espn": "basketball/nba",
      "competition": "National Basketball Association",
      "stage_from": ["description 1"],
      # The feed repeats "NBA" in the stage, which line 1 of the notes has

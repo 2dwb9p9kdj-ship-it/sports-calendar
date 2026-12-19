@@ -278,10 +278,10 @@ def parse_scores(row):
     return None, None
 
 
-ESPN_CRICKET = ("https://site.api.espn.com/apis/site/v2/sports/cricket/"
-                "%d/scoreboard?dates=%s")
-_cricket_days = {}          # (league id, yyyymmdd) -> {(home, away): (h, a)}
-_cricket_budget = [None]    # filled from config on first use
+ESPN_SCOREBOARD = ("https://site.api.espn.com/apis/site/v2/sports/"
+                   "%s/scoreboard?dates=%s")
+_espn_days = {}             # (path, yyyymmdd) -> {frozenset(names): {name: score}}
+_espn_budget = [None]       # filled from config on first use
 
 
 def _cricket_tidy(value):
@@ -320,59 +320,70 @@ def _cricket_tidy(value):
     return " & ".join(p for p in parts if p) or None
 
 
-def cricket_day(league_id, day):
-    """Every finished match ESPN lists for one day, by the two team names.
+def espn_day(path, day):
+    """Every finished match ESPN lists for one day, keyed by the two names.
 
     One request per day, remembered for the rest of the build, because a
     round of fixtures shares a date and would otherwise be fetched once per
-    match."""
-    key = (league_id, day)
-    if key in _cricket_days:
-        return _cricket_days[key]
+    match.
 
-    if _cricket_budget[0] is None:
-        _cricket_budget[0] = getattr(cfg, "CRICKET_SCORE_LOOKUPS", 20)
-    if _cricket_budget[0] <= 0:
+    The events are read from the top of the document first and from inside
+    leagues second. The first version of this looked only inside leagues,
+    on the strength of a description of the shape rather than the shape
+    itself, and silently found nothing for every match: no score, no error,
+    no clue. Read both, because an empty answer here is indistinguishable
+    from a day with no cricket on it."""
+    key = (path, day)
+    if key in _espn_days:
+        return _espn_days[key]
+
+    if _espn_budget[0] is None:
+        _espn_budget[0] = getattr(cfg, "ESPN_SCORE_LOOKUPS", 40)
+    if _espn_budget[0] <= 0:
         return {}
-    _cricket_budget[0] -= 1
+    _espn_budget[0] -= 1
 
     found = {}
     try:
-        payload = fetch_json(ESPN_CRICKET % (league_id, day)) or {}
-        leagues = payload.get("leagues") or []
-        events = (leagues[0].get("events") if leagues else None) or []
+        payload = fetch_json(ESPN_SCOREBOARD % (path, day)) or {}
+        events = list(payload.get("events") or [])
+        if not events:
+            for block in payload.get("leagues") or []:
+                events.extend(block.get("events") or [])
         for event in events:
-            for game in event.get("competitions") or []:
-                state = (((game.get("status") or {}).get("type") or {})
-                         .get("state"))
-                if state != "post":
+            for game in (event.get("competitions") or [event]):
+                status = game.get("status") or event.get("status") or {}
+                if ((status.get("type") or {}).get("state")) != "post":
                     continue
                 sides = {}
                 for side in game.get("competitors") or []:
                     name = ((side.get("team") or {}).get("displayName")
                             or side.get("displayName") or "").strip()
-                    if name:
-                        sides[name.lower()] = _cricket_tidy(side.get("score"))
-                if len(sides) == 2 and all(sides.values()):
+                    text = str(side.get("score") or "").strip()
+                    if name and text:
+                        sides[name.lower()] = text
+                if len(sides) == 2:
                     found[frozenset(sides)] = sides
     except Exception as err:  # noqa: BLE001
-        note("CRICKET could not read ESPN for %s (%s: %s)"
-             % (day, type(err).__name__, err))
-        _cricket_days[key] = {}
+        note("ESPN could not be read for %s on %s (%s: %s)"
+             % (path, day, type(err).__name__, err))
+        _espn_days[key] = {}
         return {}
 
-    _cricket_days[key] = found
+    if not found:
+        note("ESPN had no finished match for %s on %s" % (path, day))
+    _espn_days[key] = found
     return found
 
 
-def cricket_score(league_id, start, home, away):
-    """The two innings scores for one match, or None if ESPN has not got it.
+def espn_scores(path, start, home, away):
+    """Both scores for one match, or a pair of Nones if ESPN has not got it.
 
     Matched on the day and on both team names, so a wrong match cannot be
-    picked up: ESPN and fixturedownload name Big Bash sides identically, and
-    anything that does not match exactly is simply left without a score."""
-    day = cricket_day(league_id, start.strftime("%Y%m%d"))
-    sides = day.get(frozenset({home.lower(), away.lower()}))
+    picked up: anything that does not match exactly is simply left without a
+    score, which shows as a fixture rather than as the wrong result."""
+    sides = espn_day(path, start.strftime("%Y%m%d")).get(
+        frozenset({home.lower(), away.lower()}))
     if not sides:
         return None, None
     return sides.get(home.lower()), sides.get(away.lower())
@@ -631,10 +642,12 @@ def build_league_events(league):
             league_id = (getattr(cfg, "CRICKET_SCORE_LEAGUES", {})
                          .get(slugs[0])) if not history else None
             if league_id and start <= NOW:
-                espn_home, espn_away = cricket_score(
-                    league_id, start, home, away)
-                if espn_home and espn_away:
-                    home_score, away_score = espn_home, espn_away
+                raw_home, raw_away = espn_scores(
+                    "cricket/%d" % league_id, start, home, away)
+                tidy_home = _cricket_tidy(raw_home)
+                tidy_away = _cricket_tidy(raw_away)
+                if tidy_home and tidy_away:
+                    home_score, away_score = tidy_home, tidy_away
             if home_score is None:
                 raw = parse_winner(row)
                 if raw:
@@ -1368,6 +1381,22 @@ def build_ics_events():
                     duplicates += 1
                     continue
                 remember_event(start, home_label, away_label)
+
+                # Some .ics feeds carry fixtures and nothing else: the NBA
+                # one has never published a score, which is why a Nuggets
+                # game could be ticked off and still show nothing. Where a
+                # source names an ESPN competition, the score is fetched the
+                # same way cricket's is, matched on the date and both team
+                # names. The feed stays the schedule, so every UID, and
+                # therefore everything already unlocked, is untouched.
+                espn_path = source.get("espn")
+                if espn_path and not score and start <= NOW:
+                    got_home, got_away = espn_scores(
+                        espn_path, start, home, away)
+                    if got_home and got_away:
+                        score = ((got_away, got_home)
+                                 if source.get("away_first")
+                                 else (got_home, got_away))
 
                 if locked_result and not score and start > NOW:
                     held += 1
