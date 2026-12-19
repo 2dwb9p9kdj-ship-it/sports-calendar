@@ -278,6 +278,115 @@ def parse_scores(row):
     return None, None
 
 
+ESPN_CRICKET = ("https://site.api.espn.com/apis/site/v2/sports/cricket/"
+                "%d/scoreboard?dates=%s")
+_cricket_days = {}          # (league id, yyyymmdd) -> {(home, away): (h, a)}
+_cricket_budget = [None]    # filled from config on first use
+
+
+def _cricket_tidy(value):
+    """One innings score, written the Australian way round.
+
+    ESPN writes runs first, "172/4", which is the English convention. Every
+    scoreboard Sean watches writes wickets first, "4/172", so the two parts
+    are swapped. A declaration keeps its marker on the wickets, so "500/8d"
+    becomes "8d/500", which is how it is written here too.
+
+    It also drops the chase detail ESPN appends to the side batting second,
+    "(18.2/20 ov, target 172)", because overs and targets do not belong in a
+    calendar title. A side bowled out for a plain number has no wickets part
+    and is left exactly as it is, as is anything that does not look like a
+    score, since a wrong guess is worse than an untouched string.
+
+    A Test innings pair, "350 & 200/4", is split on the ampersand and each
+    half is turned round on its own."""
+    text = str(value or "").strip()
+    if "(" in text:
+        text = text.split("(", 1)[0].strip()
+    if not text:
+        return None
+
+    parts = []
+    for piece in text.split("&"):
+        piece = piece.strip()
+        bits = piece.split("/")
+        if len(bits) == 2:
+            runs, wickets = bits[0].strip(), bits[1].strip()
+            # Only swap a genuine runs/wickets pair. Runs are always plain
+            # digits; wickets may carry a declaration marker.
+            if runs.isdigit() and re.match(r"^\d+[a-zA-Z]*$", wickets):
+                piece = "%s/%s" % (wickets, runs)
+        parts.append(piece)
+    return " & ".join(p for p in parts if p) or None
+
+
+def cricket_day(league_id, day):
+    """Every finished match ESPN lists for one day, by the two team names.
+
+    One request per day, remembered for the rest of the build, because a
+    round of fixtures shares a date and would otherwise be fetched once per
+    match."""
+    key = (league_id, day)
+    if key in _cricket_days:
+        return _cricket_days[key]
+
+    if _cricket_budget[0] is None:
+        _cricket_budget[0] = getattr(cfg, "CRICKET_SCORE_LOOKUPS", 20)
+    if _cricket_budget[0] <= 0:
+        return {}
+    _cricket_budget[0] -= 1
+
+    found = {}
+    try:
+        payload = fetch_json(ESPN_CRICKET % (league_id, day)) or {}
+        leagues = payload.get("leagues") or []
+        events = (leagues[0].get("events") if leagues else None) or []
+        for event in events:
+            for game in event.get("competitions") or []:
+                state = (((game.get("status") or {}).get("type") or {})
+                         .get("state"))
+                if state != "post":
+                    continue
+                sides = {}
+                for side in game.get("competitors") or []:
+                    name = ((side.get("team") or {}).get("displayName")
+                            or side.get("displayName") or "").strip()
+                    if name:
+                        sides[name.lower()] = _cricket_tidy(side.get("score"))
+                if len(sides) == 2 and all(sides.values()):
+                    found[frozenset(sides)] = sides
+    except Exception as err:  # noqa: BLE001
+        note("CRICKET could not read ESPN for %s (%s: %s)"
+             % (day, type(err).__name__, err))
+        _cricket_days[key] = {}
+        return {}
+
+    _cricket_days[key] = found
+    return found
+
+
+def cricket_score(league_id, start, home, away):
+    """The two innings scores for one match, or None if ESPN has not got it.
+
+    Matched on the day and on both team names, so a wrong match cannot be
+    picked up: ESPN and fixturedownload name Big Bash sides identically, and
+    anything that does not match exactly is simply left without a score."""
+    day = cricket_day(league_id, start.strftime("%Y%m%d"))
+    sides = day.get(frozenset({home.lower(), away.lower()}))
+    if not sides:
+        return None, None
+    return sides.get(home.lower()), sides.get(away.lower())
+
+
+def parse_winner(row):
+    """The Winner column, for sports whose scores never arrive as numbers.
+
+    An empty string is how the feed writes a match with no result, a washout
+    or a tie, so it is not a winner and must not be treated as one."""
+    name = str(row.get("winner", "") or "").strip()
+    return name or None
+
+
 def stamp(moment):
     return moment.strftime("%Y%m%dT%H%M%SZ")
 
@@ -467,8 +576,14 @@ def build_league_events(league):
                 continue
             home_score, away_score = parse_scores(row)
             when = parse_utc(row.get("dateutc") or row.get("date"))
-            if home_score is None and not (
-                    when and awaiting_score(when)):
+            # A cricket result is a winner with no numbers, so for those
+            # sports the Winner column counts as the result here too.
+            # Gated on the sport: every fixturedownload feed fills Winner,
+            # and letting it speak for football or the AFL would change
+            # what gets held back in competitions that work today.
+            has_result = home_score is not None or (
+                sport.get("result") == "winner" and parse_winner(row))
+            if not has_result and not (when and awaiting_score(when)):
                 continue
             number = row.get("matchnumber")
             if number is None:
@@ -506,28 +621,53 @@ def build_league_events(league):
         number = row.get("matchnumber", index)
         uid = "%s-%s@sports-calendar" % (slugs[0], number)
         home_score, away_score = parse_scores(row)
-        if locked_result and home_score is None and start > NOW:
+
+        # Cricket: the feed gives a winner and no numbers, so the winner is
+        # the result, and it is just as much a spoiler as a score would be.
+        winner = None
+        if sport.get("result") == "winner" and home_score is None:
+            # Real scores first. A past season is skipped: its numbers would
+            # cost a lookup each and are never going to change.
+            league_id = (getattr(cfg, "CRICKET_SCORE_LEAGUES", {})
+                         .get(slugs[0])) if not history else None
+            if league_id and start <= NOW:
+                espn_home, espn_away = cricket_score(
+                    league_id, start, home, away)
+                if espn_home and espn_away:
+                    home_score, away_score = espn_home, espn_away
+            if home_score is None:
+                raw = parse_winner(row)
+                if raw:
+                    winner = display_name(league, raw, seen_names) or raw
+        result_suffix = ""
+
+        if locked_result and home_score is None and not winner \
+                and start > NOW:
             held += 1
             continue
         # Played counts from the clock, not from the feed, so a match shows up
         # in tonight's reminder even if the score is still a day away.
-        played = home_score is not None or awaiting_score(start)
+        played = home_score is not None or winner or awaiting_score(start)
         plain_home, plain_away = home_label, away_label
         if cfg.INCLUDE_SCORES and played:
             if history or is_watched(uid):
                 if home_score is not None:
                     home_label += " [%s]" % home_score
                     away_label += " [%s]" % away_score
+                elif winner:
+                    result_suffix = "[%s won]" % winner
             else:
                 add_pending(uid, "%s v %s" % (plain_home, plain_away), start,
                             league.get("competition", ""),
-                            scored=home_score is not None)
+                            scored=home_score is not None or bool(winner))
 
         if sport["format"] == "@":
             title = "%s %s @ %s" % (sport["emoji"], away_label, home_label)
         else:
             title = "%s %s vs. %s" % (sport["emoji"], home_label, away_label)
 
+        if result_suffix:
+            title += " " + result_suffix
         suffix = extra_time_suffix(league, row) if cfg.INCLUDE_SCORES else ""
         if suffix:
             title += " " + suffix

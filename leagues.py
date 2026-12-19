@@ -30,9 +30,19 @@ SPORTS = {
     "baseball":          {"emoji": "\u26be\ufe0f", "format": "@",  "minutes": 180},
     "ice_hockey":        {"emoji": "\U0001f3d2", "format": "@",  "minutes": 150},
     "american_football": {"emoji": "\U0001f3c8", "format": "@",  "minutes": 195},
-    "cricket_t20":       {"emoji": "\U0001f3cf", "format": "vs", "minutes": 210},
-    "cricket_odi":       {"emoji": "\U0001f3cf", "format": "vs", "minutes": 480},
-    "cricket_test":      {"emoji": "\U0001f3cf", "format": "vs", "minutes": 420},
+    # "result": "winner" means this sport's feed never fills the score
+    # columns, only the Winner column. fixturedownload has published six
+    # finished Big Bash matches this season with a winner on five of them
+    # and a score on none, because a T20 score is "8/185" and will not fit a
+    # number. Without this, a cricket match sat on the unlock page waiting
+    # for a score that was never coming, and the calendar never showed a
+    # result at all.
+    "cricket_t20":       {"emoji": "\U0001f3cf", "format": "vs", "minutes": 210,
+                          "result": "winner"},
+    "cricket_odi":       {"emoji": "\U0001f3cf", "format": "vs", "minutes": 480,
+                          "result": "winner"},
+    "cricket_test":      {"emoji": "\U0001f3cf", "format": "vs", "minutes": 420,
+                          "result": "winner"},
     "f1":                {"emoji": "\U0001f3ce\ufe0f", "format": None, "minutes": None},
 }
 
@@ -332,6 +342,38 @@ HISTORY_EXTRA = [
      "competition": "National Hockey League",
      "stage": "2026/27 Regular Season"},
 ]
+
+# ---------------------------------------------------------------------------
+# Real cricket scores, from ESPN
+# ---------------------------------------------------------------------------
+# fixturedownload gives cricket a winner and no numbers, because a T20 score
+# is "185/4" and will not fit a plain score column. ESPN publishes the real
+# innings scores on a free, keyless endpoint, the same sort of public API the
+# NHL fixtures already come from.
+#
+# fixturedownload stays the schedule, because every match UID is built from
+# its slug and match number, and changing those would re-hide every score
+# Sean has already unlocked. ESPN is consulted only for the numbers, matched
+# on the date and both team names, exactly as Jolpica and OpenF1 are paired
+# for Formula 1.
+#
+# Nothing is cached. A season is a handful of matches for one team, the
+# endpoint takes one date at a time and answers in a moment, and this project
+# has already been bitten twice by state that round-trips through Pages. A
+# build that re-derives every score from the source cannot serve a stale one.
+#
+# Map a live slug to its ESPN league id. Past seasons are deliberately left
+# out: their scores would cost a lookup each and they are never going to
+# change. Find an id by opening
+# https://site.api.espn.com/apis/site/v2/sports/cricket/<id>/scoreboard
+# and seeing which competition answers.
+CRICKET_SCORE_LEAGUES = {
+    "bbl-2026": 8044,
+}
+
+# The most date lookups one build may make, so a misconfiguration costs a
+# slow build rather than a few hundred requests to someone else's server.
+CRICKET_SCORE_LOOKUPS = 20
 
 # Stage wording per game type
 NBA_STAGES = {"1": "2026/27 Preseason", "2": "2026/27 Regular Season",
