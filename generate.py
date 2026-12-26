@@ -2449,6 +2449,7 @@ def shrink_guard(total):
     # this is meant to break.
     before = previous.get("peaks") or previous.get("feeds") or {}
     last = previous.get("feeds") or {}
+    draining = set(getattr(cfg, "DRAINING_FEEDS", []))
     if not before:
         return peaks
 
@@ -2470,6 +2471,21 @@ def shrink_guard(total):
         # after its mark was reset to two.
         if was > 0 and now == 0:
             lost.append("%s had %d, now has none" % (key, was))
+            continue
+
+        # A publisher's rolling calendar sheds games as they are played, so
+        # its best-ever count is its opening-day count and it can only ever
+        # fall away from it. Comparing against that peak means one warning a
+        # night for the rest of the season, which is how an alarm stops being
+        # read. These feeds are measured against the previous build instead:
+        # losing a game or two a week says nothing, losing a third of the
+        # schedule between two builds still shouts, and a feed that empties
+        # is caught by the rule above either way.
+        if key in draining:
+            was = last.get(key, now)
+            if was > 0 and now < was * keep and (was - now) >= floor:
+                lost.append("%s had %d last build, now has %d"
+                            % (key, was, now))
             continue
 
         # Both tests must fail before this says anything. The fraction alone
