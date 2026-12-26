@@ -235,6 +235,7 @@ AUS_NICKNAMES = {
 }
 
 COUNTRY_FLAGS = {
+    "Malawi": "\U0001f1f2\U0001f1fc",
     "Australia": "\U0001f1e6\U0001f1fa", "China": "\U0001f1e8\U0001f1f3",
     "Japan": "\U0001f1ef\U0001f1f5", "South Korea": "\U0001f1f0\U0001f1f7",
     "New Zealand": "\U0001f1f3\U0001f1ff", "England": "\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f",
@@ -382,22 +383,9 @@ CRICKET_SCORE_LEAGUES = {
 # than re-fetching.
 ESPN_SCORE_LOOKUPS = 150
 
-# ---------------------------------------------------------------------------
-# Feeds that shrink on purpose
-# ---------------------------------------------------------------------------
-# Named by their key in feed_counts.json. These publish a rolling window
-# rather than a whole season, so they lose fixtures steadily as games are
-# played and will never again reach the count they opened with. The shrink
-# guard measures them against the previous build instead of their best ever,
-# so a normal week passes in silence while a sudden collapse still warns.
-#
-# The NBA calendar went from 82 fixtures to 61 between October and Christmas
-# 2026 simply by the season happening, which crossed the guard's threshold
-# and would have put an amber banner on the unlock page every night until
-# April. Add a feed here when it earns a warning for no reason twice.
-DRAINING_FEEDS = [
-    "ics:NBA",
-]
+# How long after a match starts before ESPN not having it is worth writing
+# down. Below this it is probably still being played.
+ESPN_SETTLE_HOURS = 6
 
 # Stage wording per game type
 NBA_STAGES = {"1": "2026/27 Preseason", "2": "2026/27 Regular Season",

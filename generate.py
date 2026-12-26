@@ -405,8 +405,17 @@ def espn_scores(path, start, home, away):
     # The first version said nothing here, so a match ESPN simply did not
     # name the same way looked exactly like a match with no score yet. The
     # whole point of this run is that a miss should be readable afterwards.
-    note("ESPN has no %s match for %s against %s on %s"
-         % (path, home, away, " or ".join(tried)))
+    #
+    # But a game still being played is not a miss. ESPN only lists a match
+    # as finished once it is, so the Christmas Day Nuggets game was reported
+    # as missing at 03:39 UTC while it was still in progress. A few hours of
+    # grace covers the longest match plus the time ESPN takes to settle, and
+    # anything still unmatched after that is worth reading.
+    settled = NOW - dt.timedelta(
+        hours=getattr(cfg, "ESPN_SETTLE_HOURS", 6))
+    if start < settled:
+        note("ESPN has no %s match for %s against %s on %s"
+             % (path, home, away, " or ".join(tried)))
     return None, None
 
 
@@ -2449,7 +2458,6 @@ def shrink_guard(total):
     # this is meant to break.
     before = previous.get("peaks") or previous.get("feeds") or {}
     last = previous.get("feeds") or {}
-    draining = set(getattr(cfg, "DRAINING_FEEDS", []))
     if not before:
         return peaks
 
@@ -2471,21 +2479,6 @@ def shrink_guard(total):
         # after its mark was reset to two.
         if was > 0 and now == 0:
             lost.append("%s had %d, now has none" % (key, was))
-            continue
-
-        # A publisher's rolling calendar sheds games as they are played, so
-        # its best-ever count is its opening-day count and it can only ever
-        # fall away from it. Comparing against that peak means one warning a
-        # night for the rest of the season, which is how an alarm stops being
-        # read. These feeds are measured against the previous build instead:
-        # losing a game or two a week says nothing, losing a third of the
-        # schedule between two builds still shouts, and a feed that empties
-        # is caught by the rule above either way.
-        if key in draining:
-            was = last.get(key, now)
-            if was > 0 and now < was * keep and (was - now) >= floor:
-                lost.append("%s had %d last build, now has %d"
-                            % (key, was, now))
             continue
 
         # Both tests must fail before this says anything. The fraction alone
