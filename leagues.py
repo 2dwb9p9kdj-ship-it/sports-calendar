@@ -387,6 +387,23 @@ ESPN_SCORE_LOOKUPS = 150
 # down. Below this it is probably still being played.
 ESPN_SETTLE_HOURS = 6
 
+# ---------------------------------------------------------------------------
+# Feeds that shrink on purpose
+# ---------------------------------------------------------------------------
+# Named by their key in feed_counts.json. These publish a rolling window
+# rather than a whole season, so they lose fixtures steadily as games are
+# played and will never again reach the count they opened with. The shrink
+# guard measures them against the previous build instead of their best ever,
+# so a normal week passes in silence while a sudden collapse still warns.
+#
+# The NBA calendar went from 82 fixtures to 61 between October and Christmas
+# 2026 simply by the season happening, which crossed the guard's threshold
+# and would have put an amber banner on the unlock page every night until
+# April. Add a feed here when it earns a warning for no reason twice.
+DRAINING_FEEDS = [
+    "ics:NBA",
+]
+
 # Stage wording per game type
 NBA_STAGES = {"1": "2026/27 Preseason", "2": "2026/27 Regular Season",
               "3": "2027 All-Star", "4": "2027 Playoffs", "5": "2027 Play-In"}
