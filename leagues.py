@@ -106,16 +106,16 @@ LEAGUES = [
      "competition": "Australia Cup", "stage": "2026 {round}"},
 
     # ---- Australian rules, Essendon ---------------------------------------
-    {"slug": "afl-2026", "sport": "afl", "gender": "M",
+    {"slug": "afl-2027", "sport": "afl", "gender": "M",
      "follow": ["Essendon"], "names": {"GWS GIANTS": "GWS Giants", "Gold Coast SUNS": "Gold Coast Suns"},
-     "competition": "Australian Football League", "stage": "2026 Season, {round}"},
+     "competition": "Australian Football League", "stage": "2027 Season, {round}"},
 
     {"slug": "aflw-2026", "sport": "afl", "gender": "W",
      "follow": ["Essendon"], "names": {"GWS GIANTS": "GWS Giants", "Gold Coast SUNS": "Gold Coast Suns"},
      "competition": "AFL Women's", "stage": "2026 Season, {round}"},
 
     # ---- Rugby league, Brisbane Broncos -----------------------------------
-    {"slug": "nrl-2026", "sport": "rugby_league", "gender": "M",
+    {"slug": "nrl-2027", "sport": "rugby_league", "gender": "M",
      "follow": ["Broncos"], "names": {"Broncos": "Brisbane Broncos",
                "Bulldogs": "Canterbury-Bankstown Bulldogs",
                "Cowboys": "North Queensland Cowboys", "Dolphins": "Dolphins",
@@ -127,7 +127,7 @@ LEAGUES = [
                "Sea Eagles": "Manly Warringah Sea Eagles",
                "Sharks": "Cronulla-Sutherland Sharks", "Storm": "Melbourne Storm",
                "Titans": "Gold Coast Titans", "Warriors": "New Zealand Warriors"},
-     "competition": "National Rugby League", "stage": "2026 Season, {round}"},
+     "competition": "National Rugby League", "stage": "2027 Season, {round}"},
 
     {"slug": "nrlw-2026", "sport": "rugby_league", "gender": "W",
      "follow": ["Broncos"], "names": {"Broncos": "Brisbane Broncos",
@@ -144,9 +144,9 @@ LEAGUES = [
      "competition": "NRL Women's Premiership", "stage": "2026 Season, {round}"},
 
     # ---- Rugby union, Western Force ---------------------------------------
-    {"slug": "super-rugby-pacific-2026", "sport": "rugby_union", "gender": "M",
+    {"slug": "super-rugby-pacific-2027", "sport": "rugby_union", "gender": "M",
      "follow": ["Western Force", "Force"], "names": {"Force": "Western Force"},
-     "competition": "Super Rugby Pacific", "stage": "2026 Season, {round}"},
+     "competition": "Super Rugby Pacific", "stage": "2027 Season, {round}"},
 
     # ---- Basketball --------------------------------------------------------
     {"slug": "nbl-2026", "sport": "basketball_au", "gender": "M",
