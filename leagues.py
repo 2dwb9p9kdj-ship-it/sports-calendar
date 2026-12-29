@@ -196,6 +196,11 @@ LEAGUES = [
                "USA": "United States", "Congo DR": "DR Congo",
                "T\u00fcrkiye": "Turkey", "Tonga XIII": "Tonga"},
      "competition": "ICC Men's T20 World Cup 2026", "stage": "{round}"},
+
+    {"slug": "rugby-world-cup-2027", "knockout": True, "sport": "rugby_union",
+     "gender": "M", "international": True, "follow": ["Australia"],
+     "names": {"USA": "United States", "Hong Kong China": "Hong Kong"},
+     "competition": "Rugby World Cup 2027", "stage": "{round}"},
 ]
 
 # ---------------------------------------------------------------------------
@@ -254,6 +259,8 @@ COUNTRY_FLAGS = {
     "West Indies": "\U0001f3f4", "Zimbabwe": "\U0001f1ff\U0001f1fc",
     "Fiji": "\U0001f1eb\U0001f1ef", "Samoa": "\U0001f1fc\U0001f1f8",
     "Tonga": "\U0001f1f9\U0001f1f4", "Papua New Guinea": "\U0001f1f5\U0001f1ec",
+    "Georgia": "\U0001f1ec\U0001f1ea", "Romania": "\U0001f1f7\U0001f1f4",
+    "Hong Kong": "\U0001f1ed\U0001f1f0",
     "Saudi Arabia": "\U0001f1f8\U0001f1e6", "Qatar": "\U0001f1f6\U0001f1e6",
     "Iran": "\U0001f1ee\U0001f1f7", "Iraq": "\U0001f1ee\U0001f1f6",
     "Vietnam": "\U0001f1fb\U0001f1f3", "Thailand": "\U0001f1f9\U0001f1ed",
@@ -342,6 +349,25 @@ HISTORY_EXTRA = [
      "follow": ["Colorado Avalanche"], "names": {},
      "competition": "National Hockey League",
      "stage": "2026/27 Regular Season"},
+
+    # Seeds only.  These slugs are never fetched: history_leagues() reads
+    # the stem to derive the finished seasons underneath them.  When
+    # fixturedownload publishes one of these seasons, move it to LEAGUES.
+    {"slug": "nations-championship-2027", "sport": "rugby_union",
+     "gender": "M", "international": True, "follow": ["Australia"],
+     "names": {},
+     "competition": "Rugby Nations Championship",
+     "stage": "2027 Season, {round}"},
+
+    {"slug": "womens-rugby-world-cup-2026", "sport": "rugby_union",
+     "gender": "W", "international": True, "follow": ["Australia"],
+     "names": {"USA": "United States"},
+     "competition": "Women's Rugby World Cup", "stage": "2026, {round}"},
+
+    # Club and country mixed, so gender markers rather than flags.
+    {"slug": "british-and-irish-lions-2026", "sport": "rugby_union",
+     "gender": "M", "follow": ["Wallabies", "Western Force"], "names": {},
+     "competition": "British & Irish Lions Tour", "stage": "2026, {round}"},
 ]
 
 # ---------------------------------------------------------------------------
